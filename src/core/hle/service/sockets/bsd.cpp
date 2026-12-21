@@ -1246,14 +1246,15 @@ std::pair<s32, Errno> BSD_USA::SocketImpl(Domain domain, Type type, Protocol pro
     }
 
     std::shared_ptr<Network::SocketBase> socket;
-    if (system.GetApplicationProcessProgramID() == MarioKartWorldProgramId &&
-        domain == Domain::INET && type == Type::RAW && protocol == Protocol::ICMP) {
+    if (Network::GetRoomIPv4Address().has_value() ||
+        (system.GetApplicationProcessProgramID() == MarioKartWorldProgramId &&
+         domain == Domain::INET && type == Type::RAW && protocol == Protocol::ICMP)) {
         socket = std::make_shared<Network::ProxySocket>();
     } else {
         socket = std::make_shared<Network::Socket>();
     }
     const auto initialize_error =
-    socket->Initialize(Translate(domain), Translate(type), Translate(protocol));
+        socket->Initialize(Translate(domain), Translate(type), Translate(protocol));
     if (initialize_error != Network::Errno::SUCCESS) {
         return {-1, Translate(initialize_error)};
     }
