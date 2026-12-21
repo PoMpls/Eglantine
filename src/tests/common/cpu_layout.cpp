@@ -49,6 +49,51 @@ TEST_CASE("CPU layout selection is independent of topology enumeration order", "
     CHECK(layout->support == 0xffff0000);
 }
 
+TEST_CASE("CPU layout can reserve two GPU cores on symmetric six-core CCDs", "[cpu_layout]") {
+    constexpr u64 allowed = 0xffffff;
+    constexpr std::array<Common::CpuCacheDomain, 2> caches{{{0xfff, 32}, {0xfff000, 32}}};
+    std::array<u64, 12> cores{};
+    for (size_t i = 0; i < cores.size(); ++i) {
+        cores[i] = u64{3} << (2 * i);
+    }
+    CHECK_FALSE(Common::MakeCpuThreadLayout(allowed, caches, cores));
+    const auto layout = Common::MakeCpuThreadLayout(allowed, caches, cores, true);
+    REQUIRE(layout);
+    CHECK(layout->backend == 0xc00);
+    CHECK(layout->front == 0x300);
+    CHECK(layout->support == 0xfff000);
+    const u64 guest = layout->foreground & ~layout->front;
+    CHECK((guest & (layout->front | layout->backend)) == 0);
+    CHECK((guest | layout->front | layout->backend) == allowed);
+    CHECK((layout->support & (layout->front | layout->backend)) == 0);
+    auto reversed = caches;
+    std::reverse(reversed.begin(), reversed.end());
+    const auto reversed_layout = Common::MakeCpuThreadLayout(allowed, reversed, cores, true);
+    REQUIRE(reversed_layout);
+    CHECK(reversed_layout->backend == layout->backend);
+    CHECK(reversed_layout->front == layout->front);
+}
+
+TEST_CASE("Optional GPU pinning leaves other cores available on single-CCD and hybrid CPUs",
+          "[cpu_layout]") {
+    const std::array<u64, 8> amd_cores{3, 12, 48, 192, 768, 3072, 12288, 49152};
+    const auto amd = Common::MakePinnedGpuLayout(0xffff, amd_cores, 0xffff);
+    REQUIRE(amd);
+    CHECK(amd->backend == 0xc000);
+    CHECK(amd->front == 0x3000);
+    CHECK(amd->support == 0x0fff);
+
+    const std::array<u64, 14> intel_cores{3, 12, 48, 192, 768, 3072, 4096,
+                                          8192, 16384, 32768, 65536, 131072, 262144, 524288};
+    const auto intel = Common::MakePinnedGpuLayout(0xfffff, intel_cores, 0xfff);
+    REQUIRE(intel);
+    CHECK(intel->backend == 0xc00);
+    CHECK(intel->front == 0x300);
+    CHECK(intel->support == 0xff0ff);
+    CHECK_FALSE(Common::MakePinnedGpuLayout(0xfffff, intel_cores, 0xff));
+    CHECK_FALSE(Common::MakePinnedGpuLayout(0xfffff, intel_cores, 0xffe));
+}
+
 TEST_CASE("CPU layout rejects unsupported domains and partial affinity", "[cpu_layout]") {
     const auto cores = CoreMasks();
     CHECK_FALSE(Common::MakeCpuThreadLayout(0xffff, Caches, cores));

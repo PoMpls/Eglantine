@@ -1,12 +1,14 @@
 // SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <algorithm>
 #include <chrono>
 #include <condition_variable>
 #include <cstdlib>
 #include <mutex>
 #include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include <windows.h>
@@ -41,6 +43,7 @@ std::optional<CpuThreadLayout> ReadLayout() {
     }
     std::vector<CpuCacheDomain> caches;
     std::vector<u64> cores;
+    std::vector<std::pair<u64, BYTE>> core_classes;
     for (size_t offset = 0; offset < size;) {
         const auto* info = reinterpret_cast<const SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX*>(
             buffer.data() + offset);
@@ -56,11 +59,31 @@ std::optional<CpuThreadLayout> ReadLayout() {
             if (info->Processor.GroupCount != 1 || info->Processor.GroupMask[0].Group != 0) {
                 return std::nullopt;
             }
-            cores.push_back(static_cast<u64>(info->Processor.GroupMask[0].Mask));
+            const u64 mask = static_cast<u64>(info->Processor.GroupMask[0].Mask);
+            cores.push_back(mask);
+            core_classes.emplace_back(mask, info->Processor.EfficiencyClass);
         }
         offset += info->Size;
     }
-    return MakeCpuThreadLayout(static_cast<u64>(allowed), caches, cores);
+    const char* pin = std::getenv("EDEN_NX2_PIN_GPU_THREADS");
+    const bool pin_symmetric = pin != nullptr && std::string_view{pin} == "1";
+    if (auto layout = MakeCpuThreadLayout(static_cast<u64>(allowed), caches, cores, pin_symmetric)) {
+        return layout;
+    }
+    if (!pin_symmetric || core_classes.empty()) {
+        return std::nullopt;
+    }
+    BYTE best_class{};
+    for (const auto& [mask, efficiency] : core_classes) {
+        best_class = (std::max)(best_class, efficiency);
+    }
+    u64 performance_mask{};
+    for (const auto& [mask, efficiency] : core_classes) {
+        if (efficiency == best_class) {
+            performance_mask |= mask;
+        }
+    }
+    return MakePinnedGpuLayout(static_cast<u64>(allowed), cores, performance_mask);
 }
 
 u64 ThreadMask(std::wstring_view name, const CpuThreadLayout& layout) {

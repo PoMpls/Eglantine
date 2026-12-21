@@ -1,0 +1,26 @@
+# Optional GPU thread pinning on symmetric dual-CCD CPUs
+
+The Windows CPU-layout policy already reserves two separate physical cores
+for the split GPU threads on asymmetric dual-CCD CPUs with at least eight
+cores on the larger-cache CCD.
+
+Setting `EDEN_NX2_PIN_GPU_THREADS=1` extends the existing policy to symmetric
+dual-CCD CPUs containing at least six cores in the selected CCD and two in
+the other. The GPU and GPUBack threads occupy full, distinct physical cores
+on the same CCD to reduce contention. The guest and other foreground threads
+can run on all remaining cores, while the existing support threads use the
+other CCD. The original asymmetric policy remains the default.
+
+On other topologies, the optional policy selects two complete physical cores
+from the highest Windows efficiency class, provided there are at least six
+such cores. This covers single-CCD Ryzen processors and hybrid Intel CPUs
+while keeping the remaining cores available to guest and support threads.
+Restricted or incomplete processor masks are rejected.
+
+The experimental branch's bundled `nx2_switches.txt` enables the option for
+testing. An explicit `EDEN_NX2_PIN_GPU_THREADS=0` restores the previous policy.
+
+This experiment is inspired by the CPU affinity measurements in
+[Lichii #418](https://github.com/zortos293/Lichii/pull/418) and
+[Lichii #905](https://github.com/zortos293/Lichii/issues/905). Both benchmark
+reports describe their own systems. Performance must be measured for each CPU.
