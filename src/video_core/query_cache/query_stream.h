@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <cstddef>
 #include <deque>
 #include <mutex>
 #include <optional>
@@ -118,9 +119,8 @@ protected:
     template <typename... Args, typename = decltype(QueryType(std::declval<Args>()...))>
     size_t BuildQuery(Args&&... args) {
         std::scoped_lock lk(guard);
-        if (!old_queries.empty()) {
-            size_t new_id = old_queries.front();
-            old_queries.pop_front();
+        if (old_queries_head != old_queries.size()) {
+            size_t new_id = TakeFreeQuery();
             new (&slot_queries[new_id]) QueryType(std::forward<Args>(args)...);
             return new_id;
         }
@@ -132,9 +132,8 @@ protected:
     void BuildQueryBatch(std::span<size_t> ids) {
         std::scoped_lock lk(guard);
         for (size_t& query_id : ids) {
-            if (!old_queries.empty()) {
-                query_id = old_queries.front();
-                old_queries.pop_front();
+            if (old_queries_head != old_queries.size()) {
+                query_id = TakeFreeQuery();
                 new (&slot_queries[query_id]) QueryType();
             } else {
                 query_id = slot_queries.size();
@@ -146,15 +145,31 @@ protected:
     void ReleaseQuery(size_t query_id) {
 
         if (query_id < slot_queries.size()) {
+            if (old_queries_head >= 1024 &&
+                old_queries_head >= old_queries.size() - old_queries_head) {
+                old_queries.erase(old_queries.begin(), old_queries.begin() +
+                                                           static_cast<std::ptrdiff_t>(old_queries_head));
+                old_queries_head = 0;
+            }
             old_queries.push_back(query_id);
             return;
         }
         UNREACHABLE();
     }
 
+    size_t TakeFreeQuery() {
+        const size_t query_id = old_queries[old_queries_head++];
+        if (old_queries_head == old_queries.size()) {
+            old_queries.clear();
+            old_queries_head = 0;
+        }
+        return query_id;
+    }
+
     std::mutex guard;
     std::deque<QueryType> slot_queries;
-    std::deque<size_t> old_queries;
+    std::vector<size_t> old_queries;
+    size_t old_queries_head{};
 };
 
 }

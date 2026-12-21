@@ -903,12 +903,11 @@ bool IsOwnPipelineCache(const std::filesystem::path& path, u32 version) {
            magic == Magic && file_version == version;
 }
 
-bool PreloadAllPipelines() {
-    static const bool all = [] {
-        const char* value = std::getenv("EDEN_NX2_PRELOAD_ALL_PIPELINES");
-        return value != nullptr && value[0] == '1';
-    }();
-    return all;
+bool PreloadAllPipelines(u64 title_id) {
+    if (const char* value = std::getenv("EDEN_NX2_PRELOAD_ALL_PIPELINES")) {
+        return value[0] == '1';
+    }
+    return title_id == Common::GameIds::OcarinaOfTimeProgramId;
 }
 }
 
@@ -1555,7 +1554,7 @@ void PipelineCache::LoadDiskResources(u64 title_id, std::stop_token stop_loading
             std::scoped_lock lock{state.mutex};
             disk_pipelines.insert(hash);
         }
-        if (!PreloadAllPipelines() &&
+        if (!PreloadAllPipelines(title_id) &&
             (used_pipelines.empty() ? queued_graphics >= MaxPipelinesWithoutUsedList
                                     : !used_pipelines.contains(hash))) {
             ++skipped_pipelines;

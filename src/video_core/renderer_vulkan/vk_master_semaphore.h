@@ -75,9 +75,9 @@ private:
     Nx2Sync::TimelineWaits timeline_waits;
     const Device& device;
     vk::Semaphore semaphore;
-    std::atomic<u64> gpu_tick{0};
-    std::atomic<u64> current_tick{1};
-    std::mutex wait_mutex;
+    alignas(64) std::atomic<u64> gpu_tick{0};
+    alignas(64) std::atomic<u64> current_tick{1};
+    alignas(64) std::mutex wait_mutex;
     std::mutex free_mutex;
     std::condition_variable_any wait_cv;
     std::condition_variable fence_cv;

@@ -1,0 +1,31 @@
+# Preload cached Ocarina of Time graphics pipelines before gameplay
+
+## Context
+
+Ocarina of Time can stall when a previously recorded graphics pipeline is
+compiled during play. The existing startup path prioritizes recently used
+pipelines and defers the remainder.
+
+## Decision
+
+For Ocarina of Time, load all known graphics pipelines through the existing
+loading-screen worker queue. The environment variable
+`EDEN_NX2_PRELOAD_ALL_PIPELINES` still overrides the default for any title.
+The first launch and previously unseen scenes still need runtime compilation.
+The tradeoff is a longer loading screen and higher memory use during preload.
+The normal cache eviction policy continues to apply.
+
+Two independent CPU-side optimizations are adapted from Nyamu: preserve FIFO
+query reuse with a vector and a read index, including batch allocation
+([87a4770e2f](https://github.com/Spikol02/Nyamu/commit/87a4770e2f)), and place
+GPU timeline counters on separate cache lines while avoiding unchanged writes
+([66b9afc9df](https://github.com/Spikol02/Nyamu/commit/66b9afc9df)).
+Both retain the existing synchronization behavior.
+
+The native texture-cache collector also caps its threshold using the available
+Windows commit and current device-memory usage. This adapts Nyamu's
+[8b85469f8e](https://github.com/Spikol02/Nyamu/commit/8b85469f8e), which targets
+allocation failures when host memory is exhausted. The cap reserves 2 GiB for
+other allocations and avoids imposing a host-driven threshold below 3 GiB.
+The existing device-memory budget can impose a smaller limit. This applies to
+native-tiled games, including Mario Kart World, independently of GPU vendor.

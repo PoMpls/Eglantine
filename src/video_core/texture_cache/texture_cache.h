@@ -27,6 +27,7 @@
 #include "common/container/unordered_map.h"
 
 #include "common/alignment.h"
+#include "common/memory_detect.h"
 #include "common/settings.h"
 #include "common/slot_vector.h"
 #include "video_core/control/channel_state.h"
@@ -509,6 +510,15 @@ void TextureCache<P>::TickFrame() {
                         budget - (std::min)(margin + pressure_margin + slack_margin, budget / 2);
                     expected_memory = critical_memory - (std::min)(margin, critical_memory / 2);
                     ApplyThresholdOverrides(false);
+                    if (const auto available_commit = Common::GetAvailableCommit()) {
+                        const u64 host_critical =
+                            HostCommitCriticalLimit(runtime.GetDeviceMemoryUsage(), *available_commit);
+                        critical_memory = (std::min)(critical_memory, host_critical);
+                        expected_memory =
+                            (std::min)(expected_memory, critical_memory -
+                                                           (std::min)(critical_memory, u64{512_MiB}));
+                        minimum_memory = (std::min)(minimum_memory, expected_memory);
+                    }
                     const u64 change = critical_memory > old_critical
                                            ? critical_memory - old_critical
                                            : old_critical - critical_memory;

@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <optional>
+
 #include "common/common_types.h"
 
 namespace Common {
@@ -13,5 +15,6 @@ struct MemoryInfo {
 };
 
 [[nodiscard]] const MemoryInfo& GetMemInfo();
+[[nodiscard]] std::optional<u64> GetAvailableCommit();
 
 }

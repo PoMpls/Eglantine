@@ -64,4 +64,15 @@ const MemoryInfo& GetMemInfo() {
     return mem_info;
 }
 
+std::optional<u64> GetAvailableCommit() {
+#ifdef _WIN32
+    MEMORYSTATUSEX status{};
+    status.dwLength = sizeof(status);
+    if (GlobalMemoryStatusEx(&status)) {
+        return status.ullAvailPageFile;
+    }
+#endif
+    return std::nullopt;
+}
+
 }

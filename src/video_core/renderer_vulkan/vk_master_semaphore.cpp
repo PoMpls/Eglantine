@@ -35,7 +35,7 @@ VkResult MasterSemaphore::TryRefresh() {
                          this_tick, string_VkResult(result));
             return result;
         }
-        if (counter < this_tick) {
+        if (counter <= this_tick) {
             return VK_SUCCESS;
         }
     } while (!gpu_tick.compare_exchange_weak(this_tick, counter, std::memory_order_release,
